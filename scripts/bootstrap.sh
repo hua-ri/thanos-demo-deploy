@@ -31,6 +31,14 @@ if [[ -z "$MINIO_PASSWORD" ]]; then
 fi
 export MINIO_PASSWORD
 
+if ! kubectl --context=kind-thanos-a -n monitoring get secret grafana-admin >/dev/null 2>&1; then
+  GRAFANA_PASSWORD="$(openssl rand -base64 24)"
+  kubectl --context=kind-thanos-a -n monitoring create secret generic grafana-admin \
+    --from-literal=admin-user=admin \
+    --from-literal=admin-password="$GRAFANA_PASSWORD"
+  unset GRAFANA_PASSWORD
+fi
+
 A_NODE_IP="$(kubectl --context=kind-thanos-a get nodes \
   -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')"
 if [[ -z "$A_NODE_IP" ]]; then
@@ -38,6 +46,18 @@ if [[ -z "$A_NODE_IP" ]]; then
   exit 1
 fi
 export A_NODE_IP
+
+B_NODE_IP="$(kubectl --context=kind-thanos-b get nodes \
+  -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')"
+if [[ -z "$B_NODE_IP" ]]; then
+  printf 'Kind B node InternalIP was not found\n' >&2
+  exit 1
+fi
+export B_NODE_IP
+
+envsubst '${A_NODE_IP} ${B_NODE_IP}' \
+  < environments/a/thanos-a-values.yaml \
+  > "$RUN_DIR/thanos-a-values.yaml"
 
 for shard in a b; do
   envsubst '${A_NODE_IP} ${MINIO_PASSWORD}' \

@@ -1,0 +1,53 @@
+global:
+  imageRegistry: docker.m.daocloud.io
+  security:
+    allowInsecureImages: true
+image:
+  repository: bitnamilegacy/thanos
+existingObjstoreSecret: objstore-a
+existingObjstoreSecretItems:
+  - key: objstore.yml
+    path: objstore.yml
+query:
+  enabled: true
+  replicaCount: 1
+  replicaLabel:
+    - prometheus_replica
+  dnsDiscovery:
+    enabled: false
+  stores:
+    - ${A_NODE_IP}:31991
+    - ${B_NODE_IP}:31991
+    - thanos-a-storegateway.monitoring.svc.cluster.local:10901
+    - thanos-b-storegateway.monitoring.svc.cluster.local:10901
+  service:
+    type: NodePort
+    ports:
+      http: 9090
+    nodePorts:
+      http: 30990
+queryFrontend:
+  enabled: false
+storegateway:
+  enabled: true
+  replicaCount: 1
+  persistence:
+    enabled: true
+    size: 10Gi
+compactor:
+  enabled: true
+  consistencyDelay: 0m
+  retentionResolutionRaw: 30d
+  retentionResolution5m: 30d
+  retentionResolution1h: 1y
+  persistence:
+    enabled: true
+    size: 10Gi
+ruler:
+  enabled: false
+receive:
+  enabled: false
+bucketweb:
+  enabled: false
+minio:
+  enabled: false

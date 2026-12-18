@@ -1,0 +1,21 @@
+global:
+  imageRegistry: docker.m.daocloud.io
+replicas: 1
+admin:
+  existingSecret: grafana-admin
+  userKey: admin-user
+  passwordKey: admin-password
+persistence:
+  enabled: false
+service:
+  type: NodePort
+  nodePort: 30300
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://thanos-a-query.monitoring.svc:9090
+        isDefault: true
