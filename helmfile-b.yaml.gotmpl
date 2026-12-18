@@ -8,3 +8,11 @@ releases:
     chart: ./vendor/prometheus-27.52.0.tgz
     values:
       - ./environments/b/prometheus-values.yaml
+  - name: pushgateway
+    namespace: monitoring
+    chart: ./vendor/prometheus-pushgateway-3.11.2.tgz
+    values:
+      - fullnameOverride: pushgateway
+        service:
+          type: NodePort
+          nodePort: 30091
