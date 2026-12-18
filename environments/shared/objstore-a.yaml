@@ -1,0 +1,8 @@
+type: S3
+config:
+  bucket: metrics-project-a-test
+  endpoint: ${A_NODE_IP}:30900
+  access_key: admin
+  secret_key: ${MINIO_PASSWORD}
+  insecure: true
+  signature_version2: false

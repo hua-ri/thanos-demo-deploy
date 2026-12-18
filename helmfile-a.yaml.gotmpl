@@ -1,0 +1,10 @@
+helmDefaults:
+  kubeContext: kind-thanos-a
+  createNamespace: false
+
+releases:
+  - name: minio
+    namespace: monitoring
+    chart: ./vendor/minio-17.0.21.tgz
+    values:
+      - ./environments/a/minio-values.yaml

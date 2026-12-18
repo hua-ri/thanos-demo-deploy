@@ -1,0 +1,30 @@
+global:
+  imageRegistry: docker.m.daocloud.io
+  security:
+    allowInsecureImages: true
+image:
+  repository: bitnamilegacy/minio
+clientImage:
+  repository: bitnamilegacy/minio-client
+auth:
+  existingSecret: minio-root
+  rootUserSecretKey: root-user
+  rootPasswordSecretKey: root-password
+defaultBuckets: metrics-project-a-test metrics-project-b-test
+mode: standalone
+service:
+  type: NodePort
+  nodePorts:
+    api: 30900
+console:
+  enabled: false
+persistence:
+  enabled: true
+  size: 10Gi
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
