@@ -72,7 +72,7 @@ Stop the two port-forwards after submitting the samples, then run:
 scripts/verify-current.sh
 ```
 
-The script queries Thanos on `127.0.0.1:30990` and asserts exactly one series per project, including the `sum by (biz)` aggregation.
+The script queries Thanos on `127.0.0.1:30990` and first asserts that both project Sidecars are registered with no StoreAPI error. It then asserts exactly one series per project, including the `sum by (biz)` aggregation, so Store Gateway lookback alone cannot satisfy the check.
 
 **Pushgateway samples are non-persistent. They must be resubmitted after either Pushgateway pod is recreated.**
 
@@ -84,7 +84,7 @@ Create the historical blocks first:
 scripts/backfill.sh
 ```
 
-This creates blocks in both Prometheus instances at approximately 3 hours, 41 hours, and 10 days 1 hour before the run. It saves the exact timestamps in `.run/backfill-timestamps.env` for the verification step.
+This creates blocks for both projects at approximately 3 hours, 41 hours, and 10 days 1 hour before the run. The 3h/41h blocks are copied into each Prometheus TSDB and uploaded by the normal Sidecar shipper path. The 10d1h block is staged outside the TSDB scan path and uploaded directly to its project's Bucket with `thanos tools bucket upload-blocks`, using the Sidecar's mounted `/etc/thanos/objstore.yml` and explicit project external labels. This avoids Prometheus's 2-day local retention deleting the old block before upload; `shipper.upload-compacted` remains disabled. Exact timestamps are saved in `.run/backfill-timestamps.env` for the verification step.
 
 Then run:
 
@@ -92,7 +92,7 @@ Then run:
 scripts/verify-storage.sh
 ```
 
-The script checks raw-block upload, per-Bucket label isolation, historical queries, continued Bucket B queries while Store Gateway A is stopped, and current-query availability while Compactor A is stopped. It restores both components before exiting. It also checks the configured retention settings and reports Block resolution evidence.
+The script requires the 3h and 10d1h raw blocks in each correct Bucket, checks per-Bucket label isolation, and requires both projects at the exact 3h and 10d1h historical query timestamps. It also checks continued Bucket B queries while Store Gateway A is stopped and current-query availability while Compactor A is stopped. On success, failure, or interruption it restores any stopped component and waits for readiness without hiding the original failure. It also checks the configured retention settings and reports Block resolution evidence.
 
 **5m/1h downsampling is not claimed as verified.** The generated backfill blocks span only 1ms, which is shorter than Thanos's downsampling eligibility thresholds. Their ages alone do not make them eligible; absence of 5m/1h blocks is therefore reported as a warning rather than proof of a configuration failure.
 

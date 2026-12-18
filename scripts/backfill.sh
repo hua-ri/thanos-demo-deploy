@@ -51,30 +51,49 @@ create_block() {
       -c prometheus-server -- promtool tsdb create-blocks-from openmetrics \
       "$input_file" "$output_dir"
   fi
-  if [[ "$output_dir" == "/tmp/blocks" ]]; then
-    kubectl --context="$context" -n monitoring exec prometheus-server-0 \
-      -c prometheus-server -- sh -c 'cp -r /tmp/blocks/* /data/'
-  else
-    kubectl --context="$context" -n monitoring exec prometheus-server-0 \
-      -c prometheus-server -- sh -c "cp -r '$output_dir'/* /data/"
-  fi
+  kubectl --context="$context" -n monitoring exec prometheus-server-0 \
+    -c prometheus-server -- sh -c "cp -r '$output_dir'/* /data/"
+}
+
+upload_old_block() {
+  local context="$1"
+  local shard="$2"
+  local timestamp="$3"
+  local staging_dir="/data/thanos-direct-upload-$shard"
+  local block_id
+
+  create_block "$context" "$biz" "$timestamp" /tmp/demo-10d.prom /tmp/blocks-10d
+  kubectl --context="$context" -n monitoring exec prometheus-server-0 \
+    -c prometheus-server -- sh -c \
+    "rm -rf '$staging_dir' && mkdir -p '$staging_dir' && cp -r /tmp/blocks-10d/* '$staging_dir'/"
+  block_id="$(kubectl --context="$context" -n monitoring exec prometheus-server-0 \
+    -c prometheus-server -- ls -1 "$staging_dir")"
+  [[ "$block_id" =~ ^[0-9A-Z]{26}$ ]] || fail "Unexpected generated Block ID: $block_id"
+
+  kubectl --context="$context" -n monitoring exec prometheus-server-0 \
+    -c thanos-sidecar -- thanos tools bucket upload-blocks \
+    --objstore.config-file=/etc/thanos/objstore.yml \
+    --path="$staging_dir" \
+    --label="biz=\"$biz\"" \
+    --label="cmdb_biz=\"project-$shard\"" \
+    --label='cmdb_env="test"' \
+    --label='prometheus="monitoring/prometheus-prometheus"' \
+    --label='prometheus_replica="prometheus-prometheus-prometheus-0"'
+  kubectl --context="$context" -n monitoring exec prometheus-server-0 \
+    -c prometheus-server -- rm -rf "$staging_dir"
+  printf 'Directly uploaded 10d1h Block %s for %s.\n' "$block_id" "$biz"
 }
 
 for shard in a b; do
-  if [[ "$shard" == "a" ]]; then
-    context="kind-thanos-a"
-    biz="project-a-test"
-  else
-    context="kind-thanos-b"
-    biz="project-b-test"
-  fi
+  context="kind-thanos-$shard"
+  biz="project-$shard-test"
 
   kubectl --context="$context" -n monitoring wait \
     --for=condition=Ready pod/prometheus-server-0 --timeout=2m
   create_block "$context" "$biz" "$BACKFILL_TIMESTAMP_3H" /tmp/demo.prom /tmp/blocks
   create_block "$context" "$biz" "$BACKFILL_TIMESTAMP_40H" /tmp/demo-40h.prom /tmp/blocks-40h
-  create_block "$context" "$biz" "$BACKFILL_TIMESTAMP_10D" /tmp/demo-10d.prom /tmp/blocks-10d
-  printf 'Created uncompacted backfill blocks for %s in %s.\n' "$biz" "$context"
+  printf 'Created uncompacted 3h/41h backfill blocks for %s in %s.\n' "$biz" "$context"
+  upload_old_block "$context" "$shard" "$BACKFILL_TIMESTAMP_10D"
 done
 
 printf 'Saved exact backfill timestamps (epoch seconds) in %s.\n' "$RUN_DIR/backfill-timestamps.env"

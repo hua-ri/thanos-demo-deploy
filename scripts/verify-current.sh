@@ -25,6 +25,21 @@ query() {
 
 command -v jq >/dev/null 2>&1 || fail "jq is required"
 
+stores_response="$(curl -fsS http://127.0.0.1:30990/api/v1/stores)" || fail "Store status request failed"
+[[ "$(jq -r '.status // "missing"' <<<"$stores_response")" == "success" ]] || {
+  printf '%s\n' "$stores_response" >&2
+  fail "Store status was unsuccessful"
+}
+for biz in project-a-test project-b-test; do
+  healthy="$(jq --arg biz "$biz" '[.data.sidecar[] |
+    select(any(.labelSets[]; .biz == $biz) and .lastError == null)] | length' <<<"$stores_response")"
+  [[ "$healthy" -eq 1 ]] || {
+    jq '.data.sidecar' <<<"$stores_response" >&2
+    fail "Expected exactly one healthy Sidecar for biz=$biz; found $healthy"
+  }
+done
+printf 'PASS: both Sidecars are registered and healthy.\n'
+
 raw_response="$(query 'demo_app_info')"
 raw_total="$(jq '.data.result | length' <<<"$raw_response")"
 [[ "$raw_total" -eq 2 ]] || {

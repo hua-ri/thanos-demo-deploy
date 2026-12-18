@@ -44,11 +44,13 @@ wait_for_upload() {
   local biz="$2"
   local response=""
   local timestamp_ms=$((BACKFILL_TIMESTAMP_3H * 1000))
+  local old_timestamp_ms=$((BACKFILL_TIMESTAMP_10D * 1000))
 
   : > "$RUN_DIR/bucket-$shard-tools.log"
   for ((attempt = 1; attempt <= 60; attempt++)); do
     if response="$(bucket_json "$shard")"; then
-      if jq -e --arg biz "$biz" --argjson timestamp_ms "$timestamp_ms" '
+      if jq -e --arg biz "$biz" --argjson timestamp_ms "$timestamp_ms" \
+        --argjson old_timestamp_ms "$old_timestamp_ms" '
         length > 0 and
         all(.[]; .thanos.labels.biz == $biz) and
         any(.[];
@@ -56,10 +58,16 @@ wait_for_upload() {
           (.thanos.downsample.resolution // 0) == 0 and
           .minTime <= $timestamp_ms and
           .maxTime > $timestamp_ms
+        ) and
+        any(.[];
+          .thanos.labels.biz == $biz and
+          (.thanos.downsample.resolution // 0) == 0 and
+          .minTime <= $old_timestamp_ms and
+          .maxTime > $old_timestamp_ms
         )
       ' <<<"$response" >/dev/null; then
         printf '%s\n' "$response" > "$RUN_DIR/bucket-$shard.json"
-        printf 'PASS: Sidecar %s uploaded the 3h raw block; bucket contains only biz=%s metadata.\n' "$shard" "$biz"
+        printf 'PASS: Bucket %s contains the Sidecar-uploaded 3h block and directly uploaded 10d1h block with only biz=%s metadata.\n' "$shard" "$biz"
         return 0
       fi
     fi
@@ -67,7 +75,7 @@ wait_for_upload() {
   done
 
   printf '%s\n' "$response" | jq '.' >&2
-  fail "Timed out waiting for Sidecar $shard to upload its raw backfill block with isolated labels"
+  fail "Timed out waiting for Bucket $shard to contain both raw backfill blocks with isolated labels"
 }
 
 query() {
@@ -122,16 +130,34 @@ store_a_down=0
 compactor_a_down=0
 restore_on_exit() {
   local status=$?
-  trap - EXIT
+  trap - EXIT INT TERM
+  set +e
   if [[ "$compactor_a_down" -eq 1 ]]; then
-    kubectl --context=kind-thanos-a -n monitoring scale deployment/thanos-a-compactor --replicas=1 >/dev/null || true
+    printf 'Restoring Compactor A after exit status %s.\n' "$status" >&2
+    kubectl --context=kind-thanos-a -n monitoring scale deployment/thanos-a-compactor --replicas=1
+    kubectl --context=kind-thanos-a -n monitoring rollout status deployment/thanos-a-compactor --timeout=5m
+    if kubectl --context=kind-thanos-a -n monitoring wait \
+      --for=condition=Ready pod -l app.kubernetes.io/component=compactor,app.kubernetes.io/instance=thanos-a --timeout=5m; then
+      compactor_a_down=0
+    fi
   fi
   if [[ "$store_a_down" -eq 1 ]]; then
-    kubectl --context=kind-thanos-a -n monitoring scale statefulset/thanos-a-storegateway --replicas=1 >/dev/null || true
+    printf 'Restoring Store Gateway A after exit status %s.\n' "$status" >&2
+    kubectl --context=kind-thanos-a -n monitoring scale statefulset/thanos-a-storegateway --replicas=1
+    kubectl --context=kind-thanos-a -n monitoring rollout status statefulset/thanos-a-storegateway --timeout=5m
+    if kubectl --context=kind-thanos-a -n monitoring wait \
+      --for=condition=Ready pod/thanos-a-storegateway-0 --timeout=5m; then
+      store_a_down=0
+    fi
+  fi
+  if [[ "$status" -eq 0 && ( "$store_a_down" -ne 0 || "$compactor_a_down" -ne 0 ) ]]; then
+    status=1
   fi
   exit "$status"
 }
 trap restore_on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 wait_for_upload a project-a-test
 wait_for_upload b project-b-test
@@ -154,6 +180,7 @@ for shard in a b; do
 done
 
 wait_for_query storage-historical-3h demo_app_info "$BACKFILL_TIMESTAMP_3H" both
+wait_for_query storage-historical-10d1h demo_app_info "$BACKFILL_TIMESTAMP_10D" both
 
 kubectl --context=kind-thanos-a -n monitoring scale statefulset/thanos-a-storegateway --replicas=0
 store_a_down=1
