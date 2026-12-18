@@ -1,3 +1,4 @@
 .run/
+.worktrees/
 .idea/
 .DS_Store
