@@ -1,0 +1,10 @@
+helmDefaults:
+  kubeContext: kind-thanos-b
+  createNamespace: false
+
+releases:
+  - name: prometheus
+    namespace: monitoring
+    chart: ./vendor/prometheus-27.52.0.tgz
+    values:
+      - ./environments/b/prometheus-values.yaml

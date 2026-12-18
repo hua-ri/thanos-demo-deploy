@@ -1,0 +1,86 @@
+server:
+  statefulSet:
+    enabled: true
+  persistentVolume:
+    size: 10Gi
+  retention: 2d
+  extraFlags: []
+  extraArgs:
+    storage.tsdb.min-block-duration: 2h
+    storage.tsdb.max-block-duration: 2h
+    web.enable-lifecycle: null
+    web.enable-admin-api: null
+  global:
+    external_labels:
+      biz: project-b-test
+      cmdb_biz: project-b
+      cmdb_env: test
+      prometheus: monitoring/prometheus-prometheus
+      prometheus_replica: prometheus-prometheus-prometheus-0
+  sidecarContainers:
+    thanos-sidecar:
+      image: docker.m.daocloud.io/bitnamilegacy/thanos:0.39.2-debian-12-r2
+      args:
+        - sidecar
+        - --prometheus.url=http://localhost:9090
+        - --tsdb.path=/data
+        - --objstore.config-file=/etc/thanos/objstore.yml
+        - --grpc-address=0.0.0.0:10901
+        - --http-address=0.0.0.0:10902
+      ports:
+        - name: grpc
+          containerPort: 10901
+          protocol: TCP
+        - name: http
+          containerPort: 10902
+          protocol: TCP
+      volumeMounts:
+        - name: storage-volume
+          mountPath: /data
+        - name: thanos-objstore
+          mountPath: /etc/thanos
+          readOnly: true
+  extraSecretMounts:
+    - name: thanos-objstore
+      mountPath: /etc/thanos
+      subPath: ""
+      secretName: objstore-b
+      readOnly: true
+serverFiles:
+  prometheus.yml:
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets:
+              - localhost:9090
+      - job_name: pushgateway
+        honor_labels: true
+        static_configs:
+          - targets:
+              - pushgateway.monitoring.svc:9091
+alertmanager:
+  enabled: false
+kube-state-metrics:
+  enabled: false
+prometheus-node-exporter:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+extraManifests:
+  - |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: prometheus-thanos-sidecar
+      namespace: monitoring
+    spec:
+      type: NodePort
+      ports:
+        - name: grpc
+          port: 10901
+          targetPort: 10901
+          nodePort: 31991
+      selector:
+        app.kubernetes.io/component: server
+        app.kubernetes.io/instance: prometheus
+        app.kubernetes.io/name: prometheus

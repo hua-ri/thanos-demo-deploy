@@ -8,3 +8,8 @@ releases:
     chart: ./vendor/minio-17.0.21.tgz
     values:
       - ./environments/a/minio-values.yaml
+  - name: prometheus
+    namespace: monitoring
+    chart: ./vendor/prometheus-27.52.0.tgz
+    values:
+      - ./environments/a/prometheus-values.yaml
