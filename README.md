@@ -124,7 +124,7 @@ Current queries can use both Sidecars, while historical queries use the matching
 
 ## Cleanup
 
-**Warning: cleanup permanently deletes both Kind clusters and all test data in them, including Prometheus data, MinIO blocks, persistent volumes, and generated Kubernetes credentials. Both commands explicitly use `/Users/king/workspace-test/thanos-demo-deploy/.worktrees/feature-two-kind-thanos/.run/kubeconfig`; cleanup removes only the `kind-thanos-a` and `kind-thanos-b` cluster entries from that file. It does not modify the default kubeconfig or delete contexts or resources outside the `thanos-a` and `thanos-b` Kind clusters.**
+**Warning: cleanup permanently deletes both Kind clusters and all test data in them, including Prometheus data, MinIO blocks, and persistent volumes. Both Kind commands explicitly use `KUBECONFIG`, which defaults to `/Users/king/workspace-test/thanos-demo-deploy/.worktrees/feature-two-kind-thanos/.run/kubeconfig`; the default kubeconfig is not modified. After deleting the clusters, cleanup deletes the generated local credentials `.run/kubeconfig`, `.run/objstore-a.yaml`, and `.run/objstore-b.yaml`. Other `.run` evidence and files outside this worktree are preserved.**
 
 Run exactly:
 
