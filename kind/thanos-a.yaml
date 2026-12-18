@@ -1,0 +1,12 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: thanos-a
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30900
+        hostPort: 30900
+      - containerPort: 30990
+        hostPort: 30990
+      - containerPort: 30300
+        hostPort: 30300
