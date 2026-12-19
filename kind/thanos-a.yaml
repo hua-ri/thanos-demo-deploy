@@ -10,3 +10,5 @@ nodes:
         hostPort: 30990
       - containerPort: 30300
         hostPort: 30300
+      - containerPort: 30007
+        hostPort: 30007

@@ -36,3 +36,8 @@ releases:
     chart: ./vendor/grafana-10.5.15.tgz
     values:
       - ./environments/a/grafana-values.yaml
+  - name: nightingale
+    namespace: monitoring
+    chart: ./vendor/nightingale-9.4.0.tgz
+    values:
+      - ./environments/a/nightingale-values.yaml

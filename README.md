@@ -112,6 +112,24 @@ kubectl --context=kind-thanos-a -n monitoring get secret grafana-admin \
 printf '\n'
 ```
 
+## Nightingale
+
+The Kind A Helmfile also installs Nightingale 9.4.0 with its own MySQL and Redis. The built-in Prometheus and Categraf are not deployed; Nightingale uses the existing Thanos Query at `thanos-a-query.monitoring.svc.cluster.local:9090`.
+
+Open Nightingale at <http://127.0.0.1:30007>. The demo login is `root` / `root.2020`.
+
+The demo includes a `thanos-query` datasource and a `Demo app missing` alert rule. Run the complete verification:
+
+```bash
+scripts/verify-nightingale.sh
+```
+
+The script checks all Nightingale Pods, logs in through the API, verifies the Thanos datasource and alert rule, and runs Test Fire with `skip_send=true`. It validates query, event synthesis, effectiveness, pipeline, and mute stages without sending an external notification. Notification receivers are not configured, so a `no_targets` warning is expected.
+
+The example rule is stored in `examples/nightingale-demo-alert-rule.json`. The datasource ID in that example is `1`, which is the ID created by this demo's API setup.
+
+On ARM64 hosts, MySQL 5.7 must be pulled explicitly with `--platform linux/amd64`. If a registry is temporarily unreachable, pull the exact image references on the host and load them into Kind with `kind load docker-image`; do not replace the application version.
+
 ## Storage and query topology
 
 - MinIO in Kind A contains two Buckets: `metrics-project-a-test` and `metrics-project-b-test`. Sidecar A writes only Bucket A through `objstore-a`; Sidecar B writes only Bucket B through `objstore-b`.

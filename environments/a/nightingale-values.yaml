@@ -1,0 +1,67 @@
+expose:
+  type: nodePort
+  tls:
+    enabled: false
+  nodePort:
+    name: nightingale
+    ports:
+      http:
+        port: 80
+        nodePort: 30007
+      https:
+        port: 443
+        nodePort: 30009
+
+externalURL: http://127.0.0.1:30007
+
+persistence:
+  enabled: true
+  resourcePolicy: keep
+
+imagePullPolicy: IfNotPresent
+
+secretKey: not-a-secure-key
+
+nginx:
+  image:
+    repository: m.daocloud.io/docker.io/library/nginx
+    tag: stable-alpine
+
+database:
+  type: internal
+  internal:
+    image:
+      repository: public.ecr.aws/docker/library/mysql
+      tag: "5.7"
+    username: root
+    password: "1234"
+
+redis:
+  type: internal
+  internal:
+    image:
+      repository: public.ecr.aws/docker/library/redis
+      tag: "6.2"
+
+prometheus:
+  type: external
+  external:
+    host: thanos-a-query.monitoring.svc.cluster.local
+    port: "9090"
+    username: ""
+    password: ""
+
+categraf:
+  type: external
+  external:
+    host: ""
+    port: ""
+    password: ""
+
+n9e:
+  type: internal
+  internal:
+    replicas: 1
+    image:
+      repository: m.daocloud.io/docker.io/flashcatcloud/nightingale
+      tag: 9.4.0
